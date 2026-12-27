@@ -1,0 +1,10 @@
+/dist/
+*.zip
+*.dpapi
+*.key
+*.pem
+*.pfx
+.env
+.env.*
+.DS_Store
+Thumbs.db
