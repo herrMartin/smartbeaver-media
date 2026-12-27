@@ -2,7 +2,7 @@
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -11,7 +11,7 @@ Upload images as WebP, review old image sizes and manage your WordPress media li
 == Getting started ==
 
 1. Install the release ZIP via Plugins → Add Plugin → Upload Plugin. Activate SmartBeaver Media. Administrators need permission to upload and edit the relevant files.
-2. Select Upload images in the WordPress sidebar to add files. For existing files, open Media → SmartBeaver Media. The Visual guide tab includes twelve examples.
+2. Select SmartBeaver Media in the WordPress sidebar to manage existing images. Look for the beaver holding a photo strip. The Visual guide tab includes twelve examples. Use the separate Upload images entry with the turquoise arrow to add files.
 3. English is the default, even on a German site. Choose German explicitly in Users → Profile → Language to use German. No site language settings are changed.
 
 == Upload images ==
@@ -45,7 +45,7 @@ SmartBeaver Media ist ein eigenständiges Werkzeug für die WordPress-Mediathek.
 == Installation ==
 
 1. In WordPress unter Plugins → Neues Plugin hinzufügen → Plugin hochladen die ZIP-Datei auswählen, installieren und aktivieren.
-2. Medien → SmartBeaver Media öffnen. Für Änderungen brauchst du Administratorrechte sowie die jeweiligen Bearbeitungsrechte.
+2. Öffne SmartBeaver Media in der WordPress-Seitenleiste. Du erkennst den Eintrag am Biber mit dem Fotostreifen. Neue Fotos fügst du über Bilder hochladen mit dem türkisfarbenen Pfeil hinzu. Für Änderungen brauchst du Administratorrechte sowie die jeweiligen Bearbeitungsrechte.
 3. Im Reiter Bildanleitung findest du zwölf Beispiele. Sichere vor Änderungen die Datenbank und die Uploads.
 
 SmartBeaver Media funktioniert ohne SmartBeaver. Beide Plugins dürfen gleichzeitig aktiv sein. Die Einstellungen, der Verlauf und die Quarantäne sind getrennt. Es werden keine früheren Sicherungen importiert. Bei aktivem SmartBeaver schützt Media zusätzlich die in dessen Galerien ausgewählten Bildgrößen. Auf der Bearbeitungsseite eines Bildes bleibt dann der vorhandene Editor von SmartBeaver sichtbar. Änderungen mit diesem Editor gehören zum bisherigen Plugin.
@@ -95,6 +95,10 @@ Zuschnitt und Konvertierung behalten die Medien-ID und erzeugen zusätzliche Dat
 Das Plugin verwendet eigene Einstellungen mit dem Präfix sbm_ und den Unterordner smartbeaver-media im WordPress-Uploadverzeichnis. Diesen Ordner mit den aktiven Versionen und Sicherungen beim Umzug mitnehmen. Deaktivieren stoppt die geplanten Aufträge. Varianten, Daten und Sicherungen bleiben erhalten. Nur mit aktivem Plugin greifen die Ausgabefilter und Regeln für künftige Uploads.
 
 == Changelog ==
+
+= 1.0.3 =
+SmartBeaver Media now has a top-level sidebar entry with the photo strip beaver. Upload images keeps its own menu item. Existing bookmarks still work.
+SmartBeaver Media hat jetzt einen eigenen Hauptmenüpunkt mit dem Biber und seinem Fotostreifen. Bilder hochladen bleibt separat erreichbar. Bisherige Lesezeichen funktionieren weiter.
 
 = 1.0.2 =
 New Upload images menu, WebP conversion with ICC profile handling, photo strip mascot and bilingual visual guide. English is the default unless the profile explicitly selects German.

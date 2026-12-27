@@ -3,7 +3,7 @@
  * Plugin Name: SmartBeaver Media
  * Plugin URI: https://github.com/herrMartin/smartbeaver-media
  * Description: Upload photos directly as WebP, manage image sizes, review storage and repair previews.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Requires at least: 7.1
  * Requires PHP: 8.0
  * License: GPL-2.0-or-later
@@ -13,7 +13,7 @@
 namespace SmartBeaverMedia;
 defined('ABSPATH')||exit;
 
-const VERSION='1.0.2';
+const VERSION='1.0.3';
 
 require_once __DIR__.'/inc/updates.php';
 require_once __DIR__.'/inc/settings.php';
@@ -68,7 +68,9 @@ foreach(['files','storage','color','versions','inspection','sizes','repair','edi
 }
 unset($sbm_source);
 add_filter('plugin_action_links_'.plugin_basename(__FILE__),static function($links){
-    if(current_user_can('manage_options')&&current_user_can('upload_files'))array_unshift($links,'<a href="'.esc_url(admin_url('admin.php?page=smartbeaver-upload')).'">'.esc_html(sb_i('Bilder hochladen','Upload images')).'</a>');
-    if(current_user_can('manage_options'))array_unshift($links,'<a href="'.esc_url(admin_url('upload.php?page=smartbeaver-media')).'">'.esc_html(sb_i('Öffnen','Open')).'</a>');
+    if(!current_user_can('manage_options')||!current_user_can('upload_files'))return $links;
+    array_unshift($links,
+        '<a href="'.esc_url(admin_url('admin.php?page=smartbeaver-media')).'">'.esc_html(sb_i('Öffnen','Open')).'</a>',
+        '<a href="'.esc_url(admin_url('admin.php?page=smartbeaver-upload')).'">'.esc_html(sb_i('Bilder hochladen','Upload images')).'</a>');
     return $links;
 });

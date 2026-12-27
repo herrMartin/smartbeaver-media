@@ -27,7 +27,7 @@ In a local test, a 401,758-byte JPEG became a 97,950-byte WebP. Results vary wit
 
 ## Clean up old image sizes
 
-Open **Media → SmartBeaver Media → Scan image sizes**. Select the groups you no longer use. Back up your database and uploads first. The scan can miss external links, theme files and dynamic output.
+In the WordPress sidebar, select **SmartBeaver Media** beside the beaver holding a photo strip. Click **Scan image sizes** and select the groups you no longer use. Back up your database and uploads first. The scan can miss external links, theme files and dynamic output.
 
 ![Scan copies, quarantine them and manually delete released backups](docs/cleanup-en.webp)
 

@@ -3,13 +3,15 @@ namespace SmartBeaverMedia;
 defined('ABSPATH')||exit;
 
 add_action('admin_menu',static function(){
-    if(!current_user_can('upload_files'))return;
-    $page=add_media_page('SmartBeaver Media','SmartBeaver Media','manage_options','smartbeaver-media',__NAMESPACE__.'\sbm_admin_page');
+    if(!current_user_can('manage_options')||!current_user_can('upload_files'))return;
+    $page=add_menu_page('SmartBeaver Media','SmartBeaver Media','manage_options','smartbeaver-media',__NAMESPACE__.'\sbm_admin_page',sb_asset_url('icon-64x64.png'),10.5);
     $title=sb_i('Bilder hochladen','Upload images');
     $upload=add_menu_page($title.' · SmartBeaver Media',$title,'manage_options','smartbeaver-upload',__NAMESPACE__.'\sbm_upload_page',sb_asset_url('upload-icon.png'),11);
     add_action('admin_enqueue_scripts',static function($screen)use($page,$upload){
-        if(!current_user_can('manage_options'))return;
-        wp_add_inline_style('admin-menu','#toplevel_page_smartbeaver-upload > a .wp-menu-image img{width:20px;height:20px;box-sizing:content-box;object-fit:contain;padding:7px 0 0;opacity:1;}');
+        wp_add_inline_style('admin-menu',
+            '#toplevel_page_smartbeaver-media > a .wp-menu-image img,'.
+            '#toplevel_page_smartbeaver-upload > a .wp-menu-image img{width:20px;height:20px;box-sizing:content-box;object-fit:contain;padding:7px 0 0;opacity:1;}'.
+            '@media screen and (min-width:783px){body:not(.folded) #toplevel_page_smartbeaver-media > a .wp-menu-name{font-size:13px;letter-spacing:-.2px;line-height:1.4;}}');
         if($screen!==$page&&$screen!==$upload)return;
         if($screen===$upload)wp_enqueue_style('smartbeaver-media-studio',sb_asset_url('studio.css'),[],VERSION);
         foreach($screen===$upload?['upload']:['studio','cleanup'] as $name){

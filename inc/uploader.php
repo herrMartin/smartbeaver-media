@@ -10,7 +10,7 @@ $limit=wp_max_upload_size();
   <header class="sbm-heading">
     <img class="sbm-mark" alt="" width="55" height="55" src="<?= esc_url(sb_asset_url('upload.webp')) ?>">
     <h1><?= $t('Bilder hochladen','Upload images') ?></h1>
-    <a class="sbm-library sbm-back" href="<?= esc_url(admin_url('upload.php?page=smartbeaver-media')) ?>">SmartBeaver Media</a>
+    <a class="sbm-library sbm-back" href="<?= esc_url(admin_url('admin.php?page=smartbeaver-media')) ?>">SmartBeaver Media</a>
     <a class="sbm-library" href="<?= esc_url(admin_url('upload.php?mode=list')) ?>"><?= $t('Mediathek öffnen','Open library') ?></a>
   </header>
   <hr class="wp-header-end">

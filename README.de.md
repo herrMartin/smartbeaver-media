@@ -27,7 +27,7 @@ An einer lokalen Testdatei wurden aus 401.758 Byte JPEG insgesamt 97.950 Byte We
 
 ## Alte Bildgrößen aufräumen
 
-Öffne **Medien → SmartBeaver Media → Bildgrößen prüfen**. Wähle die Gruppen aus, die du nicht mehr verwendest. Sichere zuerst Datenbank und Uploads. Externe Links, Theme-Dateien und dynamische Ausgaben können der Prüfung entgehen.
+Klicke in der WordPress-Seitenleiste auf **SmartBeaver Media** mit dem Biber, der den Fotostreifen hält. Wähle **Bildgrößen prüfen** und markiere die Gruppen, die du nicht mehr verwendest. Sichere zuerst Datenbank und Uploads. Externe Links, Theme-Dateien und dynamische Ausgaben können der Prüfung entgehen.
 
 ![Kopien prüfen, in Quarantäne verschieben und Sicherungen nach der Frist manuell löschen](docs/cleanup-de.webp)
 
