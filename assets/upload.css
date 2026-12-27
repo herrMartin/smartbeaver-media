@@ -1,0 +1,44 @@
+#sbm-app.sbm-import{max-width:1060px}
+#sbm-app .sbm-heading .sbm-back{margin-left:auto}
+#sbm-app .sbm-drop{display:flex;align-items:center;gap:40px;padding:24px 40px;border-radius:16px;border:2px dashed #7baea0;background:#f3fbf7;margin:24px 0 18px}
+#sbm-app .sbm-drop img{object-fit:contain;flex:none}
+#sbm-app .sbm-drop.sbm-over{background:#d9f9e9;border-color:var(--pine)}
+#sbm-app .sbm-drop h2{font-size:28px;letter-spacing:-.03em}
+#sbm-app .sbm-drop p{max-width:60ch;font-size:15px;margin:9px 0 15px}
+#sbm-app .sbm-drop small{display:block;margin-top:12px}
+#sbm-app .sbm-drop .sbm-btn{min-height:44px}
+#sbm-app.sbm-import .sbm-panel h2{font-size:19px}
+#sbm-app .sbm-support{background:var(--wash);color:var(--pine);font-weight:600;padding:5px 12px;border-radius:6px}
+#sbm-app .sbm-config fieldset{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:22px 0}
+#sbm-app .sbm-config label{display:flex;flex-direction:column;justify-content:space-between;font-weight:600;gap:7px;line-height:1.35}
+#sbm-app .sbm-config select{width:100%;min-height:40px;font-weight:400;border-color:#94aba4;padding:4px 27px 4px 10px;border-radius:7px;color:var(--ink)}
+#sbm-app .sbm-config details{border-top:1px solid var(--line);padding-top:17px}
+#sbm-app .sbm-config summary{cursor:pointer;color:var(--pine);font-weight:600}
+#sbm-app [data-warning]:not(:empty){background:#fff1de;color:#843c12;padding:15px;border-radius:8px;margin:14px 0}
+#sbm-app [data-warning]:empty{display:none}
+#sbm-app .sbm-queue{margin-top:18px}
+#sbm-app .sbm-queue>progress{margin-top:16px}
+#sbm-app .sbm-file{display:grid;grid-template-columns:54px minmax(0,1fr) max-content;gap:4px 16px;align-items:center;border-top:1px solid var(--line);padding:13px 0;font-variant-numeric:tabular-nums}
+#sbm-app .sbm-file .sbm-thumb{width:54px;height:54px;border-radius:7px;background:var(--wash);overflow:hidden}
+#sbm-app .sbm-thumb img{width:100%;height:100%;object-fit:cover}
+#sbm-app .sbm-file small{display:block;margin-top:2px}
+#sbm-app .sbm-file progress{grid-column:2/-1}
+#sbm-app .sbm-failed small{color:#932b19}
+@container(max-width:850px){
+ #sbm-app .sbm-drop{padding:20px;gap:20px}
+ #sbm-app .sbm-drop img{width:145px;height:auto}
+ #sbm-app .sbm-config fieldset{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:640px){
+ #sbm-app .sbm-drop{flex-direction:column;gap:12px;text-align:center;padding:18px 14px}
+ #sbm-app .sbm-drop img{width:110px}
+ #sbm-app .sbm-drop h2{font-size:23px}
+ #sbm-app .sbm-drop .sbm-btn{width:100%}
+ #sbm-app .sbm-heading .sbm-back{margin-left:0}
+ #sbm-app .sbm-file{grid-template-columns:48px minmax(0,1fr);gap:5px 12px}
+ #sbm-app .sbm-file>span{grid-column:2}
+ #sbm-app .sbm-file .sbm-thumb{width:48px;height:48px}
+}
+@container(max-width:430px){
+ #sbm-app .sbm-config fieldset{grid-template-columns:1fr}
+}

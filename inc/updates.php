@@ -47,13 +47,20 @@ function sbm_release_get($url,$limit,$timeout){
     return is_string($body)&&strlen($body)<=$limit?$body:false;
 }
 
+function sbm_artwork(){
+    return [
+        'icons'=>['1x'=>sb_asset_url('icon-128x128.png'),'2x'=>sb_asset_url('icon-256x256.png')],
+        'banners'=>['low'=>sb_asset_url('banner-772x250.png'),'high'=>sb_asset_url('banner-1544x500.png')]
+    ];
+}
+
 function sbm_check_release($prior,$headers,$file){
     if($file!==SBM_PLUGIN)return $prior;
     $raw=function_exists('openssl_verify')?sbm_release_get(SBM_MANIFEST,4096,8):false;
     $release=sbm_manifest($raw);
     if($release)update_site_option('sbm_release_manifest',$raw);
     $new=$release&&version_compare($release['version'],VERSION,'>');
-    return [
+    return sbm_artwork()+[
         'slug'=>SBM_SLUG,'url'=>SBM_RELEASES.'latest','requires'=>'7.1','requires_php'=>'8.0',
         'version'=>$new?$release['version']:VERSION,'package'=>$new?$release['package']:''
     ];
@@ -86,17 +93,22 @@ function sbm_update_details($result,$action,$args){
     if($action!=='plugin_information'||($args->slug??'')!==SBM_SLUG)return $result;
     $release=sbm_manifest(get_site_option('sbm_release_manifest',''));
     $version=$release&&version_compare($release['version'],VERSION,'>')?$release['version']:VERSION;
-    $description=sb_i('Bildgrößen verwalten, Speicher prüfen, Vorschauen reparieren und Bilder umwandeln.','Manage image sizes, check storage, repair previews and convert images.');
+    require_once __DIR__.'/guide.php';
+    $description=sb_i('Fotos direkt als WebP hochladen, Bildgrößen verwalten, Speicher prüfen und Vorschauen reparieren.','Upload photos directly as WebP, manage image sizes, review storage and repair previews.');
     $label=sb_i('Änderungen auf GitHub ansehen','Read release notes on GitHub');
-    return (object)[
+    ob_start();
+    sbm_guide(true);
+    $screens=ob_get_clean();
+    return (object)(sbm_artwork()+[
         'name'=>'SmartBeaver Media','slug'=>SBM_SLUG,'version'=>$version,'homepage'=>SBM_REPOSITORY,
         'download_link'=>SBM_RELEASES.'download/v'.$version.'/'.SBM_SLUG.'-'.$version.'.zip',
         'requires'=>'7.1','requires_php'=>'8.0','author'=>'herrMartin',
         'sections'=>[
             'description'=>'<p>'.esc_html($description).'</p>',
+            'screenshots'=>$screens,
             'changelog'=>'<p><a target="_blank" rel="noopener noreferrer" href="'.esc_url(SBM_RELEASES.'tag/v'.$version).'">'.esc_html($label).' · '.esc_html($version).'</a></p>'
         ],
         'external'=>true
-    ];
+    ]);
 }
 add_filter('plugins_api',__NAMESPACE__.'\sbm_update_details',10,3);

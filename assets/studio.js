@@ -242,7 +242,9 @@ function duplicates(rows){
     metric(metrics,num(twins),t('Gruppen identischer Dateien','Groups of identical files'));
     metric(metrics,num(hints),t('Gruppen ähnlicher Motive','Groups of similar images'));
     metric(metrics,num(rows.length),t('Geprüfte Bilddateien','Image files checked'));
-    add(out,'p',t('Identische Dateien haben denselben SHA-256-Prüfwert. Ähnliche Motive sind Vorschläge. Öffne die Bilder zum Vergleichen.','Identical files share a SHA-256 hash. Similar images are suggestions. Open images to compare them.'));
+    const tip=add(out,'div','','sbm-detective');
+    const icon=add(tip,'img');icon.src=app.dataset.inspector;icon.alt='';icon.width=76;icon.height=76;
+    add(tip,'p',t('Identische Dateien haben denselben SHA-256-Prüfwert. Ähnliche Motive sind Vorschläge. Öffne die Bilder zum Vergleichen.','Identical files share a SHA-256 hash. Similar images are suggestions. Open images to compare them.'));
     return result;
 }
 function describe(row,task){

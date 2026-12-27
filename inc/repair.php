@@ -54,7 +54,7 @@ function sb_care_history($offset=0){
         $entry=get_option($name,[])['data']??[];
         if(!is_array($entry)||!is_int($entry['id']??null)||!is_int($entry['at']??null)||!is_string($entry['kind']??null)
             ||!is_string($entry['name']??null)||!current_user_can('edit_post',$entry['id']))continue;
-        $out[]=['key'=>substr($name,strlen($prefix)),'id'=>$entry['id'],'kind'=>$entry['kind'],'date'=>wp_date('d.m.Y H:i',$entry['at']),'name'=>$entry['name'],
+        $out[]=['key'=>substr($name,strlen($prefix)),'id'=>$entry['id'],'kind'=>$entry['kind'],'date'=>sbm_user_date($entry['at']),'name'=>$entry['name'],
             'canPurge'=>$entry['kind']==='quarantine'&&sb_care_release_time($entry)<=time()];
     }
     return $out;

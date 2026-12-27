@@ -112,7 +112,7 @@ function sb_cleanup_vault(&$job){
         $rows[$key]=[$group=>['count'=>count($copies),'bytes'=>$bytes,'proof'=>$item['proof']]];
         sb_cleanup_group($job,$group,$group,count($copies),$bytes,$entry['name']);
         if($group==='held'&&$release<($job['release']??PHP_INT_MAX)){
-            $job['release']=$release;$job['date']=wp_date('d.m.Y H:i',$release);
+            $job['release']=$release;
         }
     }
     if(count($names)<50)$job['stage']='ready';
@@ -191,6 +191,12 @@ function sb_cleanup_save($key,$job){
     return $job;
 }
 function sb_cleanup_control($mode,$data=[]){
+    $job=sb_cleanup_state($mode,$data);
+    if(isset($job['release']))$job['date']=sbm_user_date($job['release']);
+    return $job;
+}
+
+function sb_cleanup_state($mode,$data){
     sb_care_permission();
     $name='sbm_cleanup_job_'.get_current_user_id();
     if($mode==='status')return get_option($name,['stage'=>'idle']);

@@ -4,24 +4,20 @@ defined('ABSPATH')||exit;
 ?>
 <div class="wrap" id="sbm-app" lang="<?= esc_attr(sbm_lang()) ?>"
      data-nonce="<?= esc_attr(wp_create_nonce('sbm_job')) ?>"
+     data-inspector="<?= esc_url(sb_asset_url('inspector.webp')) ?>"
      data-post="<?= esc_url(admin_url('post.php')) ?>"
      data-stage="<?= esc_attr($previous['stage']) ?>"
      data-clean-active="<?= (int)sb_cleanup_active($cleanup) ?>">
     <header class="sbm-heading">
-        <svg class="sbm-mark" viewBox="0 0 42 42" aria-hidden="true">
-            <rect width="42" height="42" rx="11" fill="#11594e"/>
-            <rect x="10" y="12" width="21" height="16" rx="3" transform="rotate(-13 20 20)" fill="#bcead3"/>
-            <rect x="12" y="14" width="22" height="17" rx="3" stroke="#11594e" stroke-width="1.5" fill="#fffdf3"/>
-            <path d="M14 27l5.5-6 4 4 3-3 5.5 5.5V29H14z" fill="#217365"/>
-            <circle cx="27" cy="19" r="2" fill="#e89c48"/>
-        </svg>
+        <img class="sbm-mark" width="56" height="56" alt="" src="<?= esc_url(sb_asset_url('icon-128x128.png')) ?>">
         <h1>SmartBeaver Media</h1>
         <span class="sbm-version"><?= esc_html(VERSION) ?></span>
+        <a class="sbm-btn sbm-main sbm-go-upload" href="<?= esc_url(admin_url('admin.php?page=smartbeaver-upload')) ?>"><span class="dashicons dashicons-upload" aria-hidden="true"></span><?= $t('Bilder hochladen','Upload images') ?></a>
         <a class="sbm-library" href="<?= esc_url(admin_url('upload.php?mode=list')) ?>"><span class="dashicons dashicons-format-image" aria-hidden="true"></span><?= $t('Mediathek öffnen','Open library') ?></a>
     </header>
     <hr class="wp-header-end">
     <nav aria-label="SmartBeaver Media" class="sbm-nav">
-        <?php foreach(['home'=>sb_i('Übersicht','Overview'),'cleanup'=>sb_i('Alte Bildgrößen','Old image sizes'),'sizes'=>sb_i('Größen verwalten','Manage sizes'),'history'=>sb_i('Verlauf','History')] as $value=>$label): ?>
+        <?php foreach(['home'=>sb_i('Übersicht','Overview'),'cleanup'=>sb_i('Alte Bildgrößen','Old image sizes'),'sizes'=>sb_i('Größen verwalten','Manage sizes'),'history'=>sb_i('Verlauf','History'),'guide'=>sb_i('Bildanleitung','Visual guide')] as $value=>$label): ?>
         <button type="button" data-tab="<?= esc_attr($value) ?>" <?= $value==='home'?'aria-current="page"':'' ?>><?= esc_html($label) ?></button>
         <?php endforeach; ?>
     </nav>
@@ -30,21 +26,7 @@ defined('ABSPATH')||exit;
     <div data-running hidden></div>
     <div data-view="home">
         <div class="sbm-hero">
-            <svg viewBox="0 0 420 224" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-                <defs><linearGradient id="sbm-sky" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#b2e3ca"/><stop offset="1" stop-color="#66b09b"/></linearGradient></defs>
-                <path d="M48 224L242 46l191 174v12z" fill="#1e665b"/>
-                <path d="M168 224L348 26l110 128v70z" fill="#287665"/>
-                <g transform="rotate(-12 224 105)"><rect x="116" y="21" width="181" height="145" rx="11" fill="#9ecfba"/><rect x="125" y="30" width="163" height="119" rx="5" fill="#579f90"/></g>
-                <g transform="rotate(8 266 118)">
-                    <rect x="159" y="37" width="194" height="154" rx="11" fill="#103f37" opacity=".28" transform="translate(-5 8)"/>
-                    <rect x="159" y="37" width="194" height="154" rx="11" fill="#fbf8e9"/>
-                    <rect x="169" y="47" width="174" height="123" rx="5" fill="url(#sbm-sky)"/>
-                    <circle cx="296" cy="85" r="21" fill="#ffe5a0"/>
-                    <path d="M169 131L213 81l59 52 24-19 47 28v28H169z" fill="#448678"/>
-                    <path d="M169 149l45-32 48 27 50-42 31 18v50H169z" fill="#205e54"/>
-                    <path d="M169 145l31-8 76 25 67-22v30H169z" fill="#123f39"/>
-                </g>
-            </svg>
+            <img class="sbm-hero-image" src="<?= esc_url(sb_asset_url('photostrip.webp')) ?>" alt="" width="256" height="256">
             <div>
                 <h2><?= $t('Alte Bildgrößen aufräumen','Clean up old image sizes') ?></h2>
                 <p><?= $t('Finde überflüssige Kopien und sieh vor dem Löschen, wie viel Platz frei werden kann. Die Originale bleiben erhalten.','Find redundant copies and see how much space you could free before deleting. Your originals are kept.') ?></p>
@@ -57,7 +39,7 @@ defined('ABSPATH')||exit;
         <div class="sbm-tools">
         <?php foreach($tasks as $task=>[$icon,$title,$text,$button]): ?>
             <section class="sbm-tool">
-                <h2><span class="dashicons dashicons-<?= esc_attr($icon) ?>" aria-hidden="true"></span><?= esc_html($title) ?></h2>
+                <h2><?php sbm_symbol($task); ?><?= esc_html($title) ?></h2>
                 <p><?= esc_html($text) ?></p>
                 <div class="sbm-actions">
                 <?php if($button): ?>
@@ -104,6 +86,11 @@ defined('ABSPATH')||exit;
         <h2><?= $t('Deine Änderungen','Your changes') ?></h2>
         <p><?= $t('Beginne bei mehreren Änderungen am selben Bild mit der neuesten. Frühere Bildversionen bleiben als Dateien erhalten.','Undo the latest change to an image first. Earlier image versions are retained on disk.') ?></p>
         <div data-history></div>
+    </section>
+    <section class="sbm-panel" data-view="guide" hidden>
+        <h2><?= $t('Bildanleitung','Visual guide') ?></h2>
+        <p><?= $t('Die Bilder zeigen eine Beispielmediathek. Klicke auf eine Ansicht, um sie zu vergrößern.','The images show a sample media library. Select any view to enlarge it.') ?></p>
+        <?php sbm_guide(); ?>
     </section>
     <dialog aria-labelledby="sbm-confirm-title" class="sbm-confirm">
         <form method="dialog">

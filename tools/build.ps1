@@ -7,15 +7,15 @@ $main=[IO.File]::ReadAllText((Join-Path $root "$slug.php"))
 $version=[regex]::Match($main,'(?m)^ \* Version: (\d{1,5}\.\d{1,5}\.\d{1,5})\r?$').Groups[1].Value
 $readme=[IO.File]::ReadAllText((Join-Path $root 'readme.txt'))
 if(!$version -or !$main.Contains("const VERSION='$version';") -or !($readme -split '\r?\n' -contains "Stable tag: $version")){throw 'Inconsistent release version'}
-$dist=Join-Path $root 'dist'
+$dist=Join-Path $root "dist/$version"
 [void][IO.Directory]::CreateDirectory($dist)
 $archivePath=Join-Path $dist "$slug-$version.zip"
 $manifestPath=Join-Path $dist "$slug-manifest.json"
 if(Test-Path -LiteralPath $manifestPath){throw 'Use a clean dist directory to avoid mixing release signatures.'}
 $files=@('LICENSE','readme.txt',"$slug.php")
-foreach($dir in @('assets','inc')){
+foreach($dir in @('assets','assets/guide','inc')){
     foreach($file in Get-ChildItem -LiteralPath (Join-Path $root $dir) -File){
-        if($file.Name -cnotmatch '^[a-z]+\.(css|js|php)$' -or $file.LinkType){throw 'Unexpected file in plugin source'}
+        if($file.Name -cnotmatch '^[a-zA-Z0-9-]+\.(css|js|php|png|icc|webp)$' -or $file.LinkType){throw 'Unexpected file in plugin source'}
         $files+="$dir/$($file.Name)"
     }
 }
