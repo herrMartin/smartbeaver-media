@@ -7,6 +7,7 @@ defined('ABSPATH')||exit;
      data-inspector="<?= esc_url(sb_asset_url('inspector.webp')) ?>"
      data-post="<?= esc_url(admin_url('post.php')) ?>"
      data-stage="<?= esc_attr($previous['stage']) ?>"
+     data-clean-result="<?= esc_attr($cleanup['stage']==='stopped'?'stopped':'') ?>"
      data-clean-active="<?= (int)sb_cleanup_active($cleanup) ?>">
     <header class="sbm-heading">
         <img class="sbm-mark" width="56" height="56" alt="" src="<?= esc_url(sb_asset_url('icon-128x128.png')) ?>">

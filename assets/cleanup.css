@@ -48,3 +48,10 @@
  #sbm-cleanup .sbm-c-row [data-size="held"]+span small{display:block}
  #sbm-cleanup .sbm-c-dialog{padding:18px}
 }
+
+#sbm-cleanup .sbm-trial{margin:8px 0;padding:14px;background:white;border-radius:8px;border:1px solid var(--line);overflow-wrap:anywhere}
+#sbm-cleanup .sbm-trial-info{margin-top:8px;line-height:1.55;font-size:14px;color:var(--ink)}
+#sbm-cleanup .sbm-trial-info p{font-size:inherit;margin:4px 0}
+#sbm-cleanup .sbm-trial-info small{margin-top:6px}
+#sbm-cleanup .sbm-c-progress .sbm-trial{margin-top:12px}
+#sbm-cleanup .sbm-c-box .sbm-trial .button{width:100%}

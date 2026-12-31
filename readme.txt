@@ -2,7 +2,7 @@
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -95,6 +95,10 @@ Zuschnitt und Konvertierung behalten die Medien-ID und erzeugen zusätzliche Dat
 Das Plugin verwendet eigene Einstellungen mit dem Präfix sbm_ und den Unterordner smartbeaver-media im WordPress-Uploadverzeichnis. Diesen Ordner mit den aktiven Versionen und Sicherungen beim Umzug mitnehmen. Deaktivieren stoppt die geplanten Aufträge. Varianten, Daten und Sicherungen bleiben erhalten. Nur mit aktivem Plugin greifen die Ausgabefilter und Regeln für künftige Uploads.
 
 == Changelog ==
+
+= 1.0.4 =
+* View pause and stop reasons, progress and recent events for each job. Old jobs without an event record are identified as such.
+* Distinguish an interrupted connection from a confirmed job pause. Background scheduling, worker errors and skipped items now have separate messages.
 
 = 1.0.3 =
 SmartBeaver Media now has a top-level sidebar entry with the photo strip beaver. Upload images keeps its own menu item. Existing bookmarks still work.

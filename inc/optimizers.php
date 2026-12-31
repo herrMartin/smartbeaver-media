@@ -45,8 +45,8 @@ add_filter('flying_press_optimization_image_ids',static function($ids){
         if(!wp_using_ext_object_cache()){
             $keys=[];
             foreach($chunk as $id)if(is_int($id)||is_string($id)){
-                $keys[]='_transient_sb_image_hold_'.(int)$id;
-                $keys[]='_transient_timeout_sb_image_hold_'.(int)$id;
+                $keys[]='_transient_sbm_image_hold_'.(int)$id;
+                $keys[]='_transient_timeout_sbm_image_hold_'.(int)$id;
             }
             if($keys)wp_prime_option_caches($keys);
         }

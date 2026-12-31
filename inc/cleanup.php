@@ -1,6 +1,9 @@
 <?php
 namespace SmartBeaverMedia;
 defined('ABSPATH')||exit;
+require_once __DIR__.'/feedback.php';
+require_once __DIR__.'/trial.php';
+require_once __DIR__.'/budget.php';
 
 function sb_cleanup_panel(){
     ?>
@@ -63,24 +66,26 @@ function sb_cleanup_candidates($id,$rules,$only=null){
 
 function sb_cleanup_group(&$job,$key,$label,$count,$bytes,$example){
     $job['groups'][$key]??=['label'=>$label,'count'=>0,'bytes'=>0,'example'=>$example];
+    $job['groups'][$key]['first_page']??=$job['pages'];
+    $job['groups'][$key]['last_page']=$job['pages'];
     $job['groups'][$key]['count']+=$count;
     $job['groups'][$key]['bytes']+=$bytes;
 }
 
-function sb_cleanup_scan(&$job,$until){
+function sb_cleanup_scan(&$job,$budget){
     $rules=sb_storage_rules();sb_care_guard($rules[3],'invalid');
-    $ids=sb_storage()->cleanupImages($job['cursor'],$job['end'],200);
-    if($ids)_prime_post_caches($ids,false,true);
+    $limit=$budget->limit;
+    $ids=sb_storage()->cleanupImages($job['cursor'],$job['end'],$limit);
     $rows=[];$files=[];$candidates=[];
-    foreach($ids as $id){
+    foreach(sbm_budget_posts($ids,$budget) as $id){
         try{$found=sb_cleanup_candidates($id,$rules);}
-        catch(\Throwable $error){$found=[];$job['skipped']++;}
+        catch(\Throwable $error){$found=[];sbm_skip($job,$error);}
         foreach($found as $key=>$item){
             $files[]=[$id,wp_basename($item['copy']['rel'])];
             $candidates[]=[$id,$key,$item];
         }
         $job['checked']++;$job['cursor']=$id;
-        if(count($files)>=96||microtime(true)>=$until)break;
+        if(count($files)>=$budget->refs)break;
     }
     $blocked=sb_storage()->cleanupLinks($files);
     foreach($candidates as $index=>[$id,$key,$item]){
@@ -89,22 +94,23 @@ function sb_cleanup_scan(&$job,$until){
         sb_cleanup_group($job,$key,$item['label'],1,$copy['bytes'],wp_basename($copy['rel']));
         $rows[$id][$key]=['proof'=>$item['proof'],'bytes'=>$copy['bytes'],'count'=>1];
     }
-    if(!$ids||($job['cursor']===end($ids)&&count($ids)<200))$job['stage']='ready';
+    if(!$ids||$job['cursor']===$job['end']||($job['cursor']===end($ids)&&count($ids)<$limit))$job['stage']='ready';
     return $rows;
 }
 
-function sb_cleanup_vault(&$job){
+function sb_cleanup_vault(&$job,$budget){
     $prefix=sb_care_key();
-    $names=sb_journal_keys($prefix,$job['cursor']);
+    $names=array_slice(sb_journal_keys($prefix,$job['cursor']),0,$budget->limit);
     wp_prime_option_caches($names);
     $rows=[];
     foreach($names as $name){
+        if(!sbm_budget_take($budget))break;
         $job['cursor']++;
         $item=get_option($name);$entry=$item['data']??[];
         if(($entry['kind']??'')!=='quarantine')continue;
         $job['checked']++;
         if(!sb_restore_proof_valid($name,$entry,$item['proof']??'')||!current_user_can('edit_post',$entry['id'])
-            ||!current_user_can('delete_post',$entry['id'])||empty($entry['plan']['copies'])){$job['skipped']++;continue;}
+            ||!current_user_can('delete_post',$entry['id'])||empty($entry['plan']['copies'])){sbm_skip($job,new \RuntimeException('protected'));continue;}
         $release=sb_care_release_time($entry);
         $group=$release<=$job['started']?'ready':'held';
         $copies=$entry['plan']['copies'];$bytes=array_sum(array_column($copies,'bytes'));
@@ -115,18 +121,11 @@ function sb_cleanup_vault(&$job){
             $job['release']=$release;
         }
     }
-    if(count($names)<50)$job['stage']='ready';
+    if($budget->items===count($names)&&count($names)<$budget->limit)$job['stage']='ready';
     return $rows;
 }
 
-function sb_cleanup_change($id,$selected,$job,$rules){
-    if($job['source']==='vault'){
-        $item=get_option(sb_care_key($id));
-        sb_care_guard(($item['data']['kind']??'')==='quarantine'&&($item['proof']??'')===reset($selected)['proof']);
-        if($job['mode']==='purge')sb_care_guard(sb_care_purge($id),'write');
-        else sb_care_guard(sb_care_undo($id,true),'write');
-        return;
-    }
+function sb_cleanup_plan($id,$selected,$rules){
     $id=(int)$id;
     sb_care_permission($id);
     wp_cache_delete($id,'post_meta');
@@ -140,7 +139,20 @@ function sb_cleanup_change($id,$selected,$job,$rules){
     sb_care_guard($checks&&!sb_storage()->cleanupLinks($checks),'protected');
     $old=sb_care_snapshot($id);$main=sb_care_local($old['rel']);
     sb_care_guard($main&&($hash=hash_file('sha256',$main)));
-    $plan=['old'=>$old,'source'=>$old['rel'],'hash'=>$hash,'copies'=>$copies];
+    return ['old'=>$old,'source'=>$old['rel'],'hash'=>$hash,'copies'=>$copies];
+}
+
+function sb_cleanup_change($id,$selected,$job,$rules){
+    if($job['source']==='vault'){
+        $item=get_option(sb_care_key($id));
+        sb_care_guard(($item['data']['kind']??'')==='quarantine'&&($item['proof']??'')===reset($selected)['proof']);
+        if($job['mode']==='purge')sb_care_guard(sb_care_purge($id),'write');
+        else sb_care_guard(sb_care_undo($id,true),'write');
+        return;
+    }
+    $id=(int)$id;
+    $plan=sb_cleanup_plan($id,$selected,$rules);
+    $main=sb_care_local($plan['source']);sb_care_guard($main,'read');
     // Even an immediate deletion goes through the verified backup path. A
     // failed last check leaves a journal that the user can restore.
     $key=sb_care_commit_plan($id,'quarantine',wp_basename($main),$plan,$job['days']);
@@ -150,13 +162,14 @@ function sb_cleanup_change($id,$selected,$job,$rules){
 function sb_cleanup_prefix($job){
     return 'sbm_cleanup_page_'.get_current_user_id().'_'.$job['run'].'_';
 }
-function sb_cleanup_apply(&$job,$until){
+function sb_cleanup_apply(&$job,$budget){
     $rules=$job['source']==='scan'?sb_storage_rules():[];
-    $done=0;
     while($job['index']<$job['pages']){
+        if(!sbm_budget_room($budget))return;
         $rows=get_option(sb_cleanup_prefix($job).$job['index']);
         sb_care_guard(is_array($rows),'read');
         foreach(array_slice($rows,$job['offset'],null,true) as $id=>$row){
+            if(!sbm_budget_take($budget))return;
             $selected=array_intersect_key($row,$job['selection']);
             if($selected){
                 $count=array_sum(array_column($selected,'count'));
@@ -165,12 +178,11 @@ function sb_cleanup_apply(&$job,$until){
                     $job['ok']+=$count;
                     $job['bytes']+=array_sum(array_column($selected,'bytes'));
                 }catch(\Throwable $e){
-                    $job['skipped']+=$count;
+                    sbm_skip($job,$e,$count);
                 }
                 $job['checked']+=$count;
             }
             $job['offset']++;
-            if(++$done>=60||microtime(true)>=$until)return;
         }
         $job['index']++;$job['offset']=0;
     }
@@ -182,16 +194,20 @@ function sb_cleanup_active($job){
     return in_array($job['stage']??'',['scan','apply'],true);
 }
 function sb_cleanup_save($key,$job){
-    if(!update_option($key,$job,false))sb_care_guard(get_option($key)===$job,'write');
-    $args=[get_current_user_id(),$job['run']];
-    if(sb_cleanup_active($job)&&!$job['paused']){
-        if(!wp_next_scheduled('sbm_cleanup_worker',$args))
-            wp_schedule_single_event(time()+30,'sbm_cleanup_worker',$args);
-    }else wp_clear_scheduled_hook('sbm_cleanup_worker',$args);
-    return $job;
+    $until=microtime(true)+.08;
+    for($i=0;isset($job['revision'])&&$i<8&&!empty($job['retired'])&&microtime(true)<$until;$i++){
+        $run=array_key_first($job['retired']);
+        if((string)$run===$job['run']||!preg_match('/^[a-zA-Z0-9]{20}$/D',(string)$run))break;
+        $n=$job['retired'][$run]-1;
+        if($n>=0)delete_option(sb_cleanup_prefix(['run'=>$run]).$n);
+        if($n<=0)unset($job['retired'][$run]);else $job['retired'][$run]=$n;
+    }
+    return sbm_checkpoint($key,$job,'sbm_cleanup_worker');
 }
 function sb_cleanup_control($mode,$data=[]){
-    $job=sb_cleanup_state($mode,$data);
+    if($mode==='trial')return sbm_trial($data);
+    $job=sbm_feedback(sb_cleanup_state($mode,$data),true);
+    unset($job['retired']);
     if(isset($job['release']))$job['date']=sbm_user_date($job['release']);
     return $job;
 }
@@ -208,24 +224,33 @@ function sb_cleanup_state($mode,$data){
             $next=['run'=>wp_generate_password(20,false),'source'=>$mode,'stage'=>'scan','started'=>time(),
                 'end'=>$end,'total'=>$total,'cursor'=>0,'checked'=>0,'pages'=>0,'paused'=>false,
                 'groups'=>[],'bytes'=>0,'ok'=>0,'skipped'=>0,'protected'=>0];
-            sb_cleanup_save($name,$next);
-            for($i=0;$i<($job['pages']??0);$i++)delete_option(sb_cleanup_prefix($job).$i);
+            // Old cleanup manifests are options, not transients. Retire a
+            // bounded number of pages at each new checkpoint, never the active run.
+            $next['retired']=$job['retired']??[];
+            if(!empty($job['pages']))$next['retired'][$job['run']]=(int)$job['pages'];
+            $next=sb_cleanup_save($name,$next);
             return $next;
         }
         sb_care_guard($job&&($data['run']??'')===$job['run']);
         if($mode==='tick'){
             if(!sb_cleanup_active($job)||$job['paused'])return $job;
-            $until=microtime(true)+1.5;
-            if($job['stage']==='apply')sb_cleanup_apply($job,$until);
-            else{
-                $rows=$job['source']==='vault'?sb_cleanup_vault($job):sb_cleanup_scan($job,$until);
-                if($rows){
-                    $page=sb_cleanup_prefix($job).$job['pages']++;
-                    if(!update_option($page,$rows,false))sb_care_guard(get_option($page)===$rows,'write');
+            return sbm_step(true,$job,static function(&$job){
+                $budget=sbm_budget($job);
+                if($job['stage']==='apply')sb_cleanup_apply($job,$budget);
+                else{
+                    $rows=$job['source']==='vault'?sb_cleanup_vault($job,$budget):sb_cleanup_scan($job,$budget);
+                    if($rows){
+                        $page=sb_cleanup_prefix($job).$job['pages']++;
+                        if(!update_option($page,$rows,false))sb_care_guard(get_option($page)===$rows,'write');
+                    }
                 }
-            }
+                $job['batch']=$budget->items;
+            });
         }elseif(in_array($mode,['pause','resume','stop'],true)){
             sb_care_guard(sb_cleanup_active($job));
+            $job=sbm_with_incident($job,true);
+            if($mode==='resume')sbm_budget_resume($job);
+            sbm_event($job,$mode);
             $job['paused']=$mode==='pause';
             if($mode==='stop'){
                 $job['stage']='stopped';
@@ -246,6 +271,7 @@ function sb_cleanup_state($mode,$data){
             }
             $job['days']=$mode==='quarantine'?($data['days']??30):0;
             if($mode==='quarantine')sb_care_guard(in_array($job['days'],[7,30,90],true),'invalid');
+            unset($job['skip_reasons'],$job['step_ms'],$job['step_items'],$job['batch']);
             $job['mode']=$mode;$job['stage']='apply';$job['index']=$job['offset']=$job['checked']=$job['skipped']=0;
         }
         return sb_cleanup_save($name,$job);
@@ -258,7 +284,7 @@ add_action('sbm_cleanup_worker',static function($user,$run){
         wp_set_current_user((int)$user);
         sb_cleanup_control('tick',['run'=>$run]);
     }catch(\Throwable $error){
-        if($error->getMessage()==='busy')wp_schedule_single_event(time()+60,'sbm_cleanup_worker',[$user,$run]);
+        sbm_worker_problem(true,$user,$run,$error);
     }finally{wp_set_current_user($previous);}
 },10,2);
 
@@ -272,6 +298,6 @@ add_action('wp_ajax_sbm_cleanup',static function(){
         wp_send_json_success(sb_cleanup_control(sb_post_text($_POST,'mode'),$data));
     }catch(\Throwable $e){
         $code=$e->getMessage();
-        wp_send_json_error(in_array($code,['busy','changed','protected','confirm','invalid','read','write'],true)?$code:'error',409);
+        wp_send_json_error(in_array($code,['busy','changed','protected','confirm','invalid','read','write','timeout','memory'],true)?$code:'error',409);
     }
 });

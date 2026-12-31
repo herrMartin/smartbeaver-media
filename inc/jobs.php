@@ -1,6 +1,8 @@
 <?php
 namespace SmartBeaverMedia;
 defined('ABSPATH')||exit;
+require_once __DIR__.'/feedback.php';
+require_once __DIR__.'/budget.php';
 
 const TASKS=['storage','duplicates','unused','links','repair','webp','avif'];
 
@@ -31,12 +33,7 @@ function sbm_rows($run,$number){
 }
 function sbm_save($job){
     $key='sbm_job_'.get_current_user_id();
-    if(!update_option($key,$job,false))sb_care_guard(get_option($key)===$job,'write');
-    $args=[get_current_user_id(),$job['run']];
-    if(sbm_active($job)&&!$job['paused']){
-        if(!wp_next_scheduled('sbm_worker',$args))wp_schedule_single_event(time()+30,'sbm_worker',$args);
-    }else wp_clear_scheduled_hook('sbm_worker',$args);
-    return $job;
+    return sbm_checkpoint($key,$job,'sbm_worker');
 }
 function sbm_findings($task,$id,$rules){
     $plans=[];
@@ -92,24 +89,23 @@ function sbm_inspect($task,$id,$rules,&$references){
 
 // Bound each request by elapsed time and number of records. A cursor and a
 // fixed upper ID prevent a new upload from moving the page boundaries.
-function sbm_scan(&$job,$until){
+function sbm_scan(&$job,$budget){
     $task=$job['task'];
     $storage=sb_storage();
-    $limit=$task==='storage'?150:75;
+    $limit=$budget->limit;
     $ids=$task==='links'?$storage->scanPosts($job['cursor'],$job['end'],$limit):$storage->cleanupImages($job['cursor'],$job['end'],$limit);
-    if($ids)_prime_post_caches($ids,false,true);
     $rows=$refs=[];
     $rules=$task==='repair'?sb_storage_rules():null;
-    foreach($ids as $id){
+    foreach(sbm_budget_posts($ids,$budget,$task==='links') as $id){
         try{
             $row=sbm_inspect($task,$id,$rules,$refs);
             if($row)$rows[$id]=$row;
         }catch(\Throwable $error){
-            $job['skipped']++;
+            sbm_skip($job,$error);
         }
         $job['cursor']=$id;
         $job['checked']++;
-        if(count($refs)>=96||microtime(true)>=$until)break;
+        if(count($refs)>=$budget->refs)break;
     }
     if($refs)foreach(sb_storage()->cleanupLinks($refs) as $index=>$unused)unset($rows[$refs[$index][0]]);
     if($rows){
@@ -123,12 +119,13 @@ function sbm_scan(&$job,$until){
     if(!$ids||$job['cursor']===$job['end']||($job['cursor']===end($ids)&&count($ids)<$limit))$job['stage']='ready';
 }
 
-function sbm_apply(&$job,$until){
+function sbm_apply(&$job,$budget){
     $task=$job['task'];
-    $count=0;
     while($job['index']<$job['pages']){
+        if(!sbm_budget_room($budget))return;
         $list=sbm_read($job['run'],$job['index']);
         for($n=count($list);$job['offset']<$n;){
+            if(!sbm_budget_take($budget))return;
             $row=$list[$job['offset']++];
             $id=$row['id'];
             if($row['kind']!==''&&($job['selection']==='all'||isset($job['selection'][$id]))){
@@ -143,11 +140,10 @@ function sbm_apply(&$job,$until){
                     }else sb_care_apply($id,$row['kind'],$row['ticket']);
                     $job['ok']++;
                 }catch(\Throwable $error){
-                    $job['skipped']++;
+                    sbm_skip($job,$error);
                     if(count($job['failed'])<12)$job['failed'][]=$row['name'];
                 }
             }
-            if(++$count>=150||microtime(true)>=$until)return;
         }
         $job['index']++;
         $job['offset']=0;
@@ -158,7 +154,7 @@ function sbm_apply(&$job,$until){
 
 function sbm_public($job){
     unset($job['selection']);
-    return $job;
+    return sbm_feedback($job,false);
 }
 function sbm_engine($mode,$data=[]){
     sb_care_permission();
@@ -171,18 +167,26 @@ function sbm_engine($mode,$data=[]){
             [$total,$end]=$mode==='links'?sb_storage()->postStats():sb_storage()->cleanupStats();
             $next=['task'=>$mode,'stage'=>'scan','run'=>wp_generate_password(20,false),'end'=>$end,'total'=>$total,
                 'cursor'=>0,'checked'=>0,'skipped'=>0,'ok'=>0,'found'=>0,'available'=>0,'pages'=>0,'paused'=>false,'started'=>time()];
-            sbm_save($next);
-            for($i=0;$i<($job['pages']??0);$i++)delete_transient(sbm_page_key($job['run'],$i));
+            $next=sbm_save($next);
+            // Report transients expire by themselves after two days. Avoid
+            // thousands of synchronous deletes while holding the lease.
+            for($i=0;$i<min(8,$job['pages']??0);$i++)delete_transient(sbm_page_key($job['run'],$i));
             return $next;
         }
         sb_care_guard(isset($job['run'])&&($data['run']??'')===$job['run'],'expired');
         if($mode==='tick'){
             if(!sbm_active($job)||$job['paused'])return $job;
-            $until=microtime(true)+1.4;
-            if($job['stage']==='scan')sbm_scan($job,$until);
-            else sbm_apply($job,$until);
+            return sbm_step(false,$job,static function(&$job){
+                $budget=sbm_budget($job);
+                if($job['stage']==='scan')sbm_scan($job,$budget);
+                else sbm_apply($job,$budget);
+                $job['batch']=$budget->items;
+            });
         }elseif(in_array($mode,['pause','resume','stop'],true)){
             sb_care_guard(sbm_active($job));
+            $job=sbm_with_incident($job,false);
+            if($mode==='resume')sbm_budget_resume($job);
+            sbm_event($job,$mode);
             $job['paused']=$mode==='pause';
             if($mode==='stop')$job['stage']='stopped';
         }elseif($mode==='apply'){
@@ -197,6 +201,7 @@ function sbm_engine($mode,$data=[]){
             }
             $job['selection']=$ids==='all'?'all':array_fill_keys($ids,true);
             $job['quality']=$quality;
+            unset($job['skip_reasons'],$job['step_ms'],$job['step_items'],$job['batch']);
             $job['stage']='apply';
             $job['total']=$ids==='all'?$job['available']:count($job['selection']);
             $job['index']=$job['offset']=$job['ok']=$job['checked']=$job['skipped']=$job['before']=$job['after']=0;
@@ -213,7 +218,7 @@ add_action('sbm_worker',static function($user,$run){
         wp_set_current_user((int)$user);
         sbm_engine('tick',['run'=>$run]);
     }catch(\Throwable $error){
-        if($error->getMessage()==='busy')wp_schedule_single_event(time()+60,'sbm_worker',[$user,$run]);
+        sbm_worker_problem(false,$user,$run,$error);
     }finally{wp_set_current_user($previous);}
 },10,2);
 

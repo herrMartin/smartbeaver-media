@@ -132,3 +132,13 @@
  #sbm-app .sbm-metrics span{text-align:right}
  #sbm-app .sbm-metrics strong{font-size:20px}
 }
+
+#sbm-app .sbm-feedback{background:#f1f7f4;color:#164e43;border-left:4px solid #19705c;border-radius:4px 10px 10px 4px;padding:13px 17px;margin:16px 0 0;overflow-wrap:anywhere;font-size:14px;line-height:1.55}
+#sbm-app .sbm-feedback.is-warning{background:#fff5e3;border-color:#b77115;color:#69390e}
+#sbm-app .sbm-feedback strong{display:block;font-size:15px}
+#sbm-app .sbm-feedback p{margin:0;color:inherit;font:inherit}
+#sbm-app .sbm-feedback>*+*,#sbm-app .sbm-feedback details p{margin-top:5px}
+#sbm-app .sbm-feedback summary{cursor:pointer;font-weight:600}
+#sbm-app .sbm-feedback summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#sbm-app [data-clean-status].sbm-warning{color:#823913;background:#fff2df;padding:14px;border-radius:8px}
+#sbm-app [data-running] button{max-width:100%;height:auto;white-space:normal;text-align:start}

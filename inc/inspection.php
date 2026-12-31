@@ -251,6 +251,9 @@ function sb_care_refs($id,&$plans=[]){
     $p=get_post($id);
     sb_care_guard($p&&$p->post_type!=='attachment'&&$p->post_type!=='revision','protected');
     $row=['id'=>$id,'name'=>wp_strip_all_tags($p->post_title)?:'#'.$id,'type'=>'post','links'=>[],'actions'=>[],'findings'=>[]];
+    // Restrict parsing before constructing the HTML processor. Never apply
+    // replacements to a document for which only a partial review is possible.
+    if(strlen($p->post_content)>2097152){$row['findings'][]='partial';return $row;}
     $sections=['content'=>$p->post_content,'excerpt'=>$p->post_excerpt];
     $ids=[(int)get_post_thumbnail_id($id)];
     $gallery=get_post_meta($id,'_product_image_gallery',true);
@@ -302,6 +305,11 @@ function sb_care_refs($id,&$plans=[]){
             if($can)$map[$url]=$next;
             $row['links'][]=['field'=>$field,'url'=>strtok($url,'?'),'reason'=>$old?'domain':($http?'http':($valid?'path':'missing')),'target'=>$can?$next:''];
         }
+    }
+    if(in_array('partial',$row['findings'],true)){
+        $map=[];
+        foreach($row['links'] as &$item)$item['target']='';
+        unset($item);
     }
     if($map)sb_care_offer($row,$plans,'links',['map'=>$map,'stamp'=>hash('sha256',$p->post_content)]);
     return $row;

@@ -2,6 +2,7 @@
 'use strict';
 const root=document.getElementById('sbm-cleanup');
 if(!root)return;
+const feedback=window.SBMFeedback;
 const de=root.closest('[lang]')?.lang.startsWith('de'),t=(a,b)=>de?a:b;
 const locale=t('de-DE','en-US'),num=n=>Number(n).toLocaleString(locale);
 const copies=n=>num(n)+(n===1?t(' Kopie',' copy'):t(' Kopien',' copies'));
@@ -14,7 +15,7 @@ const find=q=>root.querySelector(q),output=find('[data-clean-result]'),status=fi
 const scan=find('[data-clean=scan]'),vault=find('[data-clean=vault]');
 const labels={
  scan:t('Bildgrößen prüfen','Scan image sizes'),vault:t('Quarantäne öffnen','Open quarantine'),
- pause:t('Anhalten','Pause'),resume:t('Fortsetzen','Resume'),stop:t('Beenden','Stop'),
+ pause:t('Pause','Pause'),resume:t('Fortsetzen','Resume'),stop:t('Beenden','Stop'),
  quarantine:t('In Quarantäne verschieben','Move to quarantine'),delete:t('Jetzt löschen','Delete now'),
  purge:t('Sicherungen löschen','Delete backups'),restore:t('Wiederherstellen','Restore'),
  cancel:t('Abbrechen','Cancel'),retry:t('Stand abrufen','Check status')
@@ -32,10 +33,17 @@ function start(key){return ()=>request(key)}
 scan.onclick=start('scan');vault.onclick=start('vault');
 async function request(mode,extra={}){
  if(busy){
-  if(['stop','pause','resume'].includes(mode))queued=mode;
+  if(['stop','pause','resume'].includes(mode)){
+   queued=mode;
+   status.textContent=labels[mode]+' · '+t('Angefordert. Der aktuelle Schritt wird noch abgeschlossen.','Requested. Waiting for the current step to finish.');
+  }
   return;
  }
  busy=true;clearTimeout(timer);
+ status.classList.remove('sbm-warning');
+ const slow=mode==='tick'?setTimeout(()=>{
+  if(!queued)status.textContent=t('Der Server prüft noch. Letzter bestätigter Stand · ','Still waiting for the server. Last confirmed progress · ')+num(state.checked)+' / '+num(state.total);
+ },7500):null;
  scan.disabled=vault.disabled=true;
  if(mode!=='tick'&&mode!=='status'){
   for(const el of output.querySelectorAll('button,input,select'))el.disabled=true;
@@ -44,29 +52,29 @@ async function request(mode,extra={}){
  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),45000);
  try{
   const body=new URLSearchParams({action:'sbm_cleanup',nonce:root.dataset.nonce,mode,run:state.run||'',...extra});
-  const response=await fetch(window.ajaxurl,{method:'POST',credentials:'same-origin',body,signal:abort.signal});
-  const result=await response.json();
-  if(!result.success)throw Error(result.data||'failed');
-  state=result.data;failures=0;
+  const response=await feedback.send(window.ajaxurl,{method:'POST',credentials:'same-origin',body,signal:abort.signal});
+  state=await feedback.response(response,mode);failures=0;
   render();
-  root.dispatchEvent(new CustomEvent('sbm-clean-status',{detail:{active:isActive()}}));
+  root.dispatchEvent(new CustomEvent('sbm-clean-status',{detail:{active:isActive(),paused:state.paused,stopped:state.stage==='stopped'}}));
   if(queued&&isActive()){
    const next=queued;queued='';timer=setTimeout(()=>request(next),0);
   }else{
    queued='';
-   if(isActive()&&!state.paused)timer=setTimeout(start('tick'),90);
+   if(isActive()&&!state.paused)timer=setTimeout(start('tick'),feedback.delay(state));
   }
  }catch(err){
-  if(err.message==='busy'&&mode==='tick'&&++failures<10){
-   timer=setTimeout(start('tick'),800);
+  if(err.message==='busy'&&['tick','pause','stop','resume'].includes(mode)&&++failures<10){
+   const next=queued||mode;queued='';
+   timer=setTimeout(start(next),Math.min(5000,750*failures));
   }else{
    output.replaceChildren();
    scan.disabled=vault.disabled=isActive();
-   status.textContent=err.message==='busy'?t('Eine andere Prüfung läuft. Bitte kurz warten.','Another check is running. Please wait.'):
-    t('Der Stand konnte nicht bestätigt werden. Rufe ihn erneut ab oder lade die Seite neu.','Could not confirm the result. Check the status again or reload the page.');
+   status.classList.add('sbm-warning');
+   status.textContent=feedback.failure(err)+(state.run?' '+t('Zuletzt bestätigt · ','Last confirmed · ')+num(state.checked)+' / '+num(state.total):'');
+   if(queued)status.textContent+=' '+labels[queued]+t(' wurde nicht gesendet.',' was not sent.');
    button(output,'retry',start('status'));queued='';
   }
- }finally{clearTimeout(timeout);busy=false}
+ }finally{clearTimeout(timeout);clearTimeout(slow);busy=false}
 }
 function progress(){
  const checking=state.stage==='scan',n=state.checked,total=state.total;
@@ -81,8 +89,10 @@ function progress(){
   button(controls,'stop',()=>{
    if(checking||window.confirm(t('Lauf beenden? Abgeschlossene Änderungen bleiben erhalten.','Stop now? Completed changes will remain.')))request('stop');
   });
-  add(box,'small',t('Du kannst den Tab schließen. Mit aktivem WP-Cron läuft die Arbeit im Hintergrund weiter.','You can close this tab. With WP-Cron enabled the job continues in the background.'));
+
  }
+ feedback.render(box,state);
+ if(state.paused&&!checking&&state.source==='scan'&&total>n&&!box.querySelector('.sbm-trial'))trialControl(box,[],true);
  const meter=box.querySelector('progress');
  if(total){meter.max=Math.max(n,total);meter.value=n}
 }
@@ -122,6 +132,53 @@ function groupName(key){
  const label=state.groups[key].label;
  return /^\d+x\d+$/.test(label)?label.replace('x',' × ')+' px':label;
 }
+function trialControl(host,fields,paused){
+ const wrap=add(host,'div','','sbm-trial');
+ const trigger=button(wrap,'trial',trial,'',t('Probelauf starten','Run a dry check'));
+ const info=add(wrap,'div','','sbm-trial-info');info.setAttribute('role','status');
+ const help=t('Stichprobe ohne Änderungen an deinen Bildern.','Test a sample without changing any images.');
+ info.textContent=help;
+ const keys=()=>fields.filter(f=>f.checked).map(f=>f.dataset.size);
+ function reset(){
+  trigger.disabled=!paused&&!keys().length;
+  info.textContent=help;
+ }
+ async function trial(){
+  if(busy||trigger.disabled)return;
+  const selected=keys();
+  if(!paused&&!selected.length)return;
+  busy=true;clearTimeout(timer);
+  const controls=[...output.querySelectorAll('button,input,select'),scan,vault].map(el=>[el,el.disabled]);
+  for(const [el] of controls)el.disabled=true;
+  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),45000);
+  info.textContent=t('Prüfe Dateien und Verweise …','Checking files and references …');
+  try{
+   const body=new URLSearchParams({action:'sbm_cleanup',mode:'trial',nonce:root.dataset.nonce,run:state.run,keys:JSON.stringify(selected)});
+   const r=await feedback.send(window.ajaxurl,{method:'POST',credentials:'same-origin',body,signal:abort.signal});
+   const sample=await feedback.response(r);
+   info.replaceChildren();
+   if(!sample.checked){
+    add(info,'p',t('Keine passende Kopie in der Stichprobe gefunden. Bitte die Auswahl prüfen.','No matching copy in this sample. Review your selection.'));
+    return;
+   }
+   const seconds=sample.elapsed<10?t('unter 0,01 s','under 0.01 s'):num(Math.round(sample.elapsed/10)/100)+' s';
+   add(info,'strong',t('Stichprobe · ','Sample · ')+num(sample.passed)+' / '+copies(sample.checked)+t(' bestätigt',' verified'));
+   add(info,'p',t('Prüfzeit · ','Check time · ')+seconds);
+   add(info,'p',t('Nach Löschung höchstens ','At most ')+bytes(sample.bytes)+t(' frei bei ',' reclaimable for ')+copies(sample.count));
+   if(sample.slow)add(info,'p',t('Die Prüfung dauert länger. Für größere Mengen sind kleinere Schritte sinnvoll.','Checks are taking longer. Smaller batches are advisable.'));
+   for(const [code,n] of Object.entries(sample.issues))add(info,'p',num(n)+' × '+feedback.cause(code));
+   add(info,'small',t('Keine Dateien geändert. Die Zeit gilt nur für die Stichprobe. Vor dem Löschen wird jede Kopie erneut geprüft.','Files unchanged. Time applies to this sample only. Every copy is checked again before deletion.'));
+  }catch(e){
+   info.textContent=t('Probelauf nicht abgeschlossen. ','Dry check incomplete. ')+
+    (e.name==='AbortError'?feedback.cause('wait'):feedback.cause(e.message))+t(' Keine Bilder geändert.',' No images changed.');
+  }finally{
+   clearTimeout(timeout);busy=false;
+   for(const [el,value] of controls)el.disabled=value;
+  }
+ }
+ reset();return reset;
+}
+
 function review(){
  const archived=state.source==='vault',groups=state.groups;
  const keys=Object.keys(groups).sort((a,b)=>groups[b].bytes-groups[a].bytes);
@@ -168,10 +225,12 @@ function review(){
   if(!selected.length)return;
   confirmAction(e.currentTarget.dataset.clean,selected,sum(selected,'count'),sum(selected,'bytes'),days?.value||30,e.currentTarget);
  }
+ const resetTrial=archived?null:trialControl(box,fields,false);
  const primary=button(box,safe,action,'button-primary'),danger=button(box,destructive,action,'sbm-c-danger');
  const note=add(box,'small');
  function update(){
   const selected=fields.filter(f=>f.checked).map(f=>f.dataset.size);
+  if(resetTrial)resetTrial();
   all.checked=selected.length===keys.length;
   all.indeterminate=selected.length>0&&!all.checked;
   amount.textContent=bytes(sum(selected,'bytes'));
@@ -199,8 +258,9 @@ function render(){
   status.textContent=(state.stage==='stopped'?t('Beendet. ','Stopped. '):'')+
    (state.mode?copies(state.ok)+' '+text[state.mode]+'.':'');
   if(state.mode==='quarantine')add(output,'p',t('Der Speicher bleibt bis zum Löschen der Sicherungen belegt. Schutzfrist von ','Storage stays occupied until you delete the backups. Retention period of ')+state.days+t(' Tagen.',' days.'));
-  if(['delete','purge'].includes(state.mode))add(output,'p',bytes(state.bytes)+t(' an Bilddateien entfernt.',' of image files removed.'));
+  if(['delete','purge'].includes(state.mode))add(output,'p',bytes(state.bytes||0)+t(' an Bilddateien entfernt.',' of image files removed.'));
  }
+ if(state.stage!=='idle')feedback.render(output,state);
  if(state.skipped)add(output,'p',num(state.skipped)+t(' übersprungen. Prüfe den aktuellen Stand und die Quarantäne.',' skipped. Review the current state and quarantine.'));
 }
 function enter(event){

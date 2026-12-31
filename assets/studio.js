@@ -2,6 +2,7 @@
 'use strict';
 const app=document.getElementById('sbm-app');
 if(!app)return;
+const feedback=window.SBMFeedback;
 const de=app.lang==='de',t=(a,b)=>de?a:b,locale=t('de-DE','en-US');
 const num=n=>Number(n).toLocaleString(locale);
 function bytes(size){
@@ -48,7 +49,8 @@ const issues={
 const notice=find('[data-notice]'),running=find('[data-running]'),title=find('[data-heading]'),out=find('[data-result]'),clean=find('#sbm-cleanup');
 const confirmBox=find('.sbm-confirm');
 let job={stage:'idle'},view='home',lastPage=0,serial=0,busy=false,timer,queued='',failures=0;
-let cleaning=app.dataset.cleanActive==='1';
+let unconfirmed=false;
+let cleaning=app.dataset.cleanActive==='1',cleanPaused=false,cleanStopped=app.dataset.cleanResult==='stopped';
 const active=()=>['scan','apply'].includes(job.stage);
 const message=(text,error=false)=>{
     notice.textContent=text;
@@ -68,10 +70,8 @@ async function request(mode,data={}){
     const body=new URLSearchParams({action:'sbm_job',nonce:app.dataset.nonce,mode,data:JSON.stringify(data)});
     const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),60000);
     try{
-        const response=await fetch(window.ajaxurl,{method:'POST',credentials:'same-origin',body,signal:abort.signal});
-        const result=await response.json();
-        if(!result.success)throw Error(result.data||'failed');
-        return result.data;
+        const response=await feedback.send(window.ajaxurl,{method:'POST',credentials:'same-origin',body,signal:abort.signal});
+        return await feedback.response(response,mode);
     }finally{clearTimeout(timeout);}
 }
 function consent(heading,description,label){
@@ -85,10 +85,13 @@ function consent(heading,description,label){
 function refreshBar(){
     running.replaceChildren();
     running.hidden=true;
-    if(cleaning&&view!=='cleanup'){
-        button(running,t('Laufende Bereinigung anzeigen','View current cleanup'),()=>show('cleanup'));
-    }else if(job.run&&view!=='report'){
-        const label=active()?t('Laufenden Auftrag anzeigen','View current job'):t('Letztes Ergebnis','Last result');
+    if((cleaning||cleanStopped)&&view!=='cleanup'){
+        const text=cleanPaused?t('Bereinigung pausiert · Grund anzeigen','Cleanup paused · View reason'):cleanStopped?t('Bereinigung beendet · Details','Cleanup stopped · Details'):t('Laufende Bereinigung anzeigen','View current cleanup');
+        button(running,text,()=>show('cleanup'));
+    }
+    if(unconfirmed&&view!=='report')button(running,t('Stand unbestätigt · Erneut abrufen','Unconfirmed · Check status'),()=>control('status'));
+    else if(job.run&&view!=='report'){
+        const label=job.paused?t('Pausiert · Grund anzeigen','Paused · View reason'):job.stage==='stopped'?t('Beendet · Details','Stopped · Details'):active()?t('Laufenden Auftrag anzeigen','View current job'):t('Letztes Ergebnis','Last result');
         button(running,label+' · '+names[job.task],()=>{show('report');render();});
     }
     running.hidden=!running.childElementCount;
@@ -106,12 +109,13 @@ function show(next,action){
     if(view==='cleanup')clean.dispatchEvent(new CustomEvent('sbm-show',{detail:action}));
     if(view==='history')history(0);
     if(view==='report'){
+        if(unconfirmed&&!busy)control('status');
         title.textContent=names[job.task]||'';
         title.focus({preventScroll:true});
     }
     if(app.getBoundingClientRect().top<0)app.scrollIntoView({block:'start'});
 }
-clean.addEventListener('sbm-clean-status',e=>{cleaning=e.detail.active;refreshBar();});
+clean.addEventListener('sbm-clean-status',e=>{cleaning=e.detail.active;cleanPaused=e.detail.paused;cleanStopped=e.detail.stopped;refreshBar();});
 for(const tab of app.querySelectorAll('[data-tab]'))tab.onclick=()=>show(tab.dataset.tab);
 find('[data-back]').onclick=()=>show('home');
 for(const link of app.querySelectorAll('[data-open-clean]'))link.onclick=()=>{
@@ -140,22 +144,29 @@ function progress(){
         button(controls,t('Beenden','Stop'),async()=>{
             if(!applying||await consent(t('Auftrag beenden?','Stop job?'),t('Bisherige Änderungen bleiben erhalten.','Completed changes will remain.'),t('Beenden','Stop')))control('stop');
         }).dataset.mode='stop';
-        add(box,'p',t('Mit aktivem WP-Cron läuft der Auftrag auch bei geschlossenem Tab weiter.','With WP-Cron enabled the job continues after you close this tab.'));
+
     }
+    feedback.render(box,job);
     const meter=box.querySelector('progress');
     meter.max=Math.max(job.total,job.checked,1);meter.value=job.checked;
     box.querySelector('p').textContent=label+' · '+num(job.checked)+' / '+num(Math.max(job.total,job.checked));
 }
 async function control(mode,extra={}){
     if(busy){
-        if(['stop','pause','resume'].includes(mode))queued=mode;
+        if(['stop','pause','resume'].includes(mode)){
+            queued=mode;
+            message(t('Aktion angefordert. Der aktuelle Schritt wird noch abgeschlossen.','Action requested. Waiting for the current step to finish.'));
+        }
         return;
     }
     busy=true;
     clearTimeout(timer);
+    const slow=mode==='tick'?setTimeout(()=>{
+        if(!queued)message(t('Der Server prüft noch. Letzter bestätigter Stand · ','Still waiting for the server. Last confirmed progress · ')+num(job.checked)+' / '+num(job.total));
+    },7500):null;
     try{
         const state=await request(mode,{run:job.run,...extra});
-        job=state;failures=0;
+        job=state;failures=0;unconfirmed=false;if(view==='report')message('');
         if(names[mode]||mode==='apply')show('report');
         if(view==='report')render();
         refreshBar();
@@ -163,19 +174,20 @@ async function control(mode,extra={}){
             const next=queued;queued='';timer=setTimeout(()=>control(next),0);
         }else{
             queued='';
-            if(active()&&!job.paused)timer=setTimeout(()=>control('tick'),90);
+            if(active()&&!job.paused)timer=setTimeout(()=>control('tick'),feedback.delay(job));
         }
     }catch(e){
-        if(e.message==='busy'&&mode==='tick'&&++failures<10){
-            timer=setTimeout(()=>control('tick'),850);
+        if(e.message==='busy'&&['tick','pause','stop','resume'].includes(mode)&&++failures<10){
+            const next=queued||mode;queued='';
+            timer=setTimeout(()=>control(next),Math.min(5000,750*failures));
         }else{
-            error(e);
-            if(active()){
-                button(notice,t('Stand abrufen','Check status'),()=>{message('');control('status');});
-                button(notice,t('Auftrag beenden','Stop job'),()=>{message('');control('stop');});
-            }
+            unconfirmed=true;refreshBar();
+            message(feedback.failure(e)+(job.run?' '+t('Zuletzt bestätigt · ','Last confirmed · ')+num(job.checked)+' / '+num(job.total):'')+
+                (queued?t(' Die wartende Aktion wurde nicht gesendet.',' The pending action was not sent.') : ''),true);
+            queued='';
+            button(notice,t('Stand abrufen','Check status'),()=>{message('');control('status');});
         }
-    }finally{busy=false;}
+    }finally{clearTimeout(slow);busy=false;}
 }
 
 function editLink(parent,row){
@@ -372,6 +384,7 @@ async function render(){
         if(job.before)add(out,'p',t('Dateigröße vor und nach der Umwandlung','File sizes before and after conversion')+' · '+bytes(job.before)+' → '+bytes(job.after)+t('. Ältere Dateien bleiben erhalten.','. Older versions remain on disk.'));
         if(job.ok)button(out,t('Verlauf öffnen','Open history'),()=>show('history'));
     }
+    feedback.render(out,job);
     if(job.skipped)add(out,'p',num(job.skipped)+t(' übersprungen. ',' skipped. ')+(job.failed||[]).join(', '),'sbm-note');
 }
 async function history(offset){

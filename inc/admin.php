@@ -14,10 +14,11 @@ add_action('admin_menu',static function(){
             '@media screen and (min-width:783px){body:not(.folded) #toplevel_page_smartbeaver-media > a .wp-menu-name{font-size:13px;letter-spacing:-.2px;line-height:1.4;}}');
         if($screen!==$page&&$screen!==$upload)return;
         if($screen===$upload)wp_enqueue_style('smartbeaver-media-studio',sb_asset_url('studio.css'),[],VERSION);
+        if($screen===$page)wp_enqueue_script('smartbeaver-media-feedback',sb_asset_url('feedback.js'),[],VERSION,true);
         foreach($screen===$upload?['upload']:['studio','cleanup'] as $name){
             $handle='smartbeaver-media-'.$name;
             wp_enqueue_style($handle,sb_asset_url($name.'.css'),[],VERSION);
-            wp_enqueue_script($handle,sb_asset_url($name.'.js'),[],VERSION,true);
+            wp_enqueue_script($handle,sb_asset_url($name.'.js'),$screen===$page?['smartbeaver-media-feedback']:[],VERSION,true);
         }
     });
 });

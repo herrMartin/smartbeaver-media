@@ -28,6 +28,7 @@ final class SB_Site_Storage {
             $this->connection->options,$key,$value
         ));
         wp_cache_delete_multiple([$key,'notoptions'],'options');
+        if($written===false)throw new \RuntimeException('write');
         return $written===1;
     }
 
@@ -195,13 +196,14 @@ final class SB_Site_Storage {
                 AND (CASE WHEN %d=1 THEN meta_value REGEXP %s ELSE meta_value LIKE %s END)) THEN 1
             WHEN EXISTS (SELECT 1 FROM %i WHERE option_name NOT LIKE %s AND option_name NOT LIKE %s
                 AND option_name NOT IN ('sbm_local_faces','hs_local_faces')
+                AND option_name NOT LIKE %s AND option_name NOT LIKE %s
                 AND (CASE WHEN %d=1 THEN option_value REGEXP %s ELSE option_value LIKE %s END)) THEN 1
             WHEN EXISTS (SELECT 1 FROM %i WHERE (CASE WHEN %d=1 THEN meta_value REGEXP %s ELSE meta_value LIKE %s END)) THEN 1
             WHEN EXISTS (SELECT 1 FROM %i WHERE (CASE WHEN %d=1 THEN meta_value REGEXP %s ELSE meta_value LIKE %s END)) THEN 1
             ELSE 0 END",
             $this->connection->posts,$id,(int)$font,(int)$number,$pattern,$pattern,$pattern,$pattern,
             $this->connection->postmeta,$id,(int)$font,(int)$number,(int)$number,$pattern,$pattern,
-            $this->connection->options,$this->connection->esc_like('_transient_').'%',$this->connection->esc_like('_site_transient_').'%',(int)$number,$pattern,$pattern,
+            $this->connection->options,$this->connection->esc_like('_transient_').'%',$this->connection->esc_like('_site_transient_').'%',$this->connection->esc_like('sbm_cleanup_').'%',$this->connection->esc_like('sbm_job_').'%', (int)$number,$pattern,$pattern,
             $this->connection->termmeta,(int)$number,$pattern,$pattern,
             $this->connection->usermeta,(int)$number,$pattern,$pattern
         ));
@@ -248,8 +250,14 @@ function sb_care_locked($callback){
         sb_release_lease($key,$prior);
     }
     sb_care_guard(sb_claim_lease($key,$stamp),'busy');
+    // A shutdown may skip finally. Release only this request's exact token.
+    $owned=true;
+    register_shutdown_function(static function()use(&$owned,$key,$stamp){
+        if($owned)try{sb_release_lease($key,$stamp);}catch(\Throwable $ignored){}
+    });
     try{return $callback();}
     finally{
         sb_release_lease($key,$stamp);
+        $owned=false;
     }
 }
