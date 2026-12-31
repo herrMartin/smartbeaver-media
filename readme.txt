@@ -2,7 +2,7 @@
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -95,6 +95,12 @@ Zuschnitt und Konvertierung behalten die Medien-ID und erzeugen zusätzliche Dat
 Das Plugin verwendet eigene Einstellungen mit dem Präfix sbm_ und den Unterordner smartbeaver-media im WordPress-Uploadverzeichnis. Diesen Ordner mit den aktiven Versionen und Sicherungen beim Umzug mitnehmen. Deaktivieren stoppt die geplanten Aufträge. Varianten, Daten und Sicherungen bleiben erhalten. Nur mit aktivem Plugin greifen die Ausgabefilter und Regeln für künftige Uploads.
 
 == Changelog ==
+
+= 1.0.5 =
+* Check groups of old image sizes together. The final check still reads current references before a removal. Incomplete results block removal.
+* Alte Bildgrößen werden gemeinsam geprüft. Vor dem Löschen prüft das Plugin die Verweise erneut. Bei unvollständiger Antwort bleibt die Datei erhalten.
+* Run a dry check on your selection or a paused cleanup. The check leaves images and saved progress untouched.
+* Mit dem Probelauf prüfst du eine Stichprobe deiner Auswahl oder der verbleibenden Kopien eines pausierten Auftrags. Bilder und Fortschritt bleiben unverändert.
 
 = 1.0.4 =
 * View pause and stop reasons, progress and recent events for each job. Old jobs without an event record are identified as such.

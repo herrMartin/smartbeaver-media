@@ -136,7 +136,7 @@ function sb_cleanup_plan($id,$selected,$rules){
         $copies[$key]=$now[$key]['copy'];
         $checks[]=[$id,wp_basename($copies[$key]['rel'])];
     }
-    sb_care_guard($checks&&!sb_storage()->cleanupLinks($checks),'protected');
+    sb_care_guard($checks&&!sb_storage()->hasCleanupLink($checks),'protected');
     $old=sb_care_snapshot($id);$main=sb_care_local($old['rel']);
     sb_care_guard($main&&($hash=hash_file('sha256',$main)));
     return ['old'=>$old,'source'=>$old['rel'],'hash'=>$hash,'copies'=>$copies];

@@ -116,38 +116,124 @@ final class SB_Site_Storage {
         return array_map('intval',$ids);
     }
 
-    // Match several files in one round trip. Only the owner's standard file
-    // map and private maintenance records are exempt. Other owners count as use.
-    public function cleanupLinks(array $files): array {
-        $db=$this->connection;$blocked=[];
-        foreach(array_chunk($files,24,true) as $group){
-            $parts=[];$args=[];
-            foreach($group as $i=>[$owner,$name]){
-                if(!is_int($i)||$owner<1||!sb_media_filename($name))throw new \RuntimeException('invalid');
-                foreach(array_unique([$name,rawurlencode($name)]) as $needle){
-                    $parts[]='SELECT %d AS num, %d AS owner_id, %s AS pattern';
-                    array_push($args,$i,$owner,'%'.$db->esc_like($needle).'%');
-                }
+    // The prefilter uses LIKE on a literal present in *every* pattern,
+    // including the URL-encoded ones. No common literal means no prefilter.
+    private function cleanupAnchor(array $names): string {
+        if(count($names)<2)return '';
+        $first=$names[0];
+        if(preg_match('/^[a-zA-Z0-9.-]{4,64}/',$first,$match)){
+            $prefix=$match[0];
+            foreach($names as $name){
+                while(strlen($prefix)>=4&&!str_starts_with($name,$prefix))$prefix=substr($prefix,0,-1);
+                if(strlen($prefix)<4)break;
             }
-            $skip=[];
-            foreach(['_transient_','_site_transient_','sbm_care_log_','sbm_care_rows_','sbm_cleanup_'] as $prefix)
-                $skip[]=$db->esc_like($prefix).'%';
-            $matches=$db->get_col($db->prepare(
-                "SELECT DISTINCT n.num FROM (".implode(' UNION ALL ',$parts).") n WHERE
-                 EXISTS (SELECT 1 FROM %i WHERE post_type<>'revision' AND (post_content LIKE n.pattern OR post_excerpt LIKE n.pattern))
-                 OR EXISTS (SELECT 1 FROM %i WHERE (post_id<>n.owner_id OR meta_key NOT IN
-                    ('_wp_attached_file','_wp_attachment_metadata','_wp_attachment_backup_sizes')) AND meta_value LIKE n.pattern)
-                 OR EXISTS (SELECT 1 FROM %i WHERE option_name NOT LIKE %s AND option_name NOT LIKE %s
-                    AND option_name NOT LIKE %s AND option_name NOT LIKE %s AND option_name NOT LIKE %s AND option_value LIKE n.pattern)
-                 OR EXISTS (SELECT 1 FROM %i WHERE meta_value LIKE n.pattern)
-                 OR EXISTS (SELECT 1 FROM %i WHERE meta_value LIKE n.pattern)
-                 OR EXISTS (SELECT 1 FROM %i WHERE comment_content LIKE n.pattern)",
-                array_merge($args,[$db->posts,$db->postmeta,$db->options],$skip,[$db->termmeta,$db->usermeta,$db->comments])
-            ));
-            if($db->last_error||!is_array($matches))throw new \RuntimeException('read');
-            foreach($matches as $i)$blocked[(int)$i]=true;
+            if(strlen($prefix)>=4)return $prefix;
+        }
+        if(!preg_match('/\.[a-zA-Z0-9]{2,6}$/D',$first,$ext))return '';
+        foreach($names as $name)if(!str_ends_with($name,$ext[0]))return '';
+        return $ext[0];
+    }
+
+    // One row of bound patterns. Keep LIKE, escaping and owner exceptions in
+    // SQL. A reference to the same basename from another owner still counts.
+    private function cleanupFlags(array $group,bool $any): array {
+        $db=$this->connection;
+        $names=$terms=$values=$columns=[];
+        foreach($group as $i=>$entry){
+            $owner=$entry[0]??null;$name=$entry[1]??null;
+            if(!is_int($i)||!is_int($owner)||$owner<1||!sb_media_filename($name))throw new \RuntimeException('invalid');
+            $j=count($terms);
+            $columns[]="%d AS owner$j";
+            $values[]=$owner;
+            foreach(array_unique([$name,rawurlencode($name)]) as $needle){
+                $alias='p'.count($names);
+                $names[]=$needle;
+                $columns[]="%s AS $alias";
+                $values[]='%'.$db->esc_like($needle).'%';
+                $terms[$j][]="n.$alias";
+            }
+        }
+        $anchor=$this->cleanupAnchor($names);
+        if($anchor!==''){
+            $columns[]='%s AS anchor';
+            $values[]='%'.$db->esc_like($anchor).'%';
+        }
+        $from=' FROM %i CROSS JOIN (SELECT '.implode(',',$columns).') n';
+        $skip=[];
+        foreach(['_transient_','_site_transient_','sbm_care_log_','sbm_care_rows_','sbm_cleanup_'] as $prefix)
+            $skip[]=$db->esc_like($prefix).'%';
+        $sources=[
+            [$db->posts,['post_content','post_excerpt'],"post_type<>'revision'"],
+            [$db->postmeta,['meta_value'],''],
+            [$db->options,['option_value'],implode(' AND ',array_fill(0,count($skip),'option_name NOT LIKE %s'))],
+            [$db->termmeta,['meta_value'],''],
+            [$db->usermeta,['meta_value'],''],
+            [$db->comments,['comment_content'],''],
+        ];
+        $sql=$args=[];
+        foreach($sources as $source=>[$table,$fields,$condition]){
+            array_push($args,$table,...$values);
+            if($table===$db->options)array_push($args,...$skip);
+            $where=$condition?[$condition]:[];
+            if($anchor!==''){
+                $gate=[];
+                foreach($fields as $field)$gate[]="$field LIKE n.anchor";
+                $where[]='('.implode(' OR ',$gate).')';
+            }
+            $flags=[];
+            foreach($terms as $j=>$needles){
+                $match=[];
+                foreach($fields as $field)foreach($needles as $needle)$match[]="$field LIKE $needle";
+                $hit='('.implode(' OR ',$match).')';
+                if($table===$db->postmeta){
+                    $hit="(post_id<>n.owner$j OR meta_key NOT IN ('_wp_attached_file','_wp_attachment_metadata','_wp_attachment_backup_sizes')) AND ".$hit;
+                }
+                if($any)$flags[]='('.$hit.')';
+                else $flags[]="COALESCE(MAX(CASE WHEN $hit THEN 1 ELSE 0 END),0) AS f$j";
+            }
+            if($any)$where[]='('.implode(' OR ',$flags).')';
+            $body=$from.($where?' WHERE '.implode(' AND ',$where):'');
+            // A plan is blocked by any reference. A scan needs one verdict per copy.
+            $sql[]=$any?"EXISTS (SELECT 1$body)":"SELECT $source AS src,".implode(',',$flags).$body;
+        }
+        $statement=$any?'SELECT 0 AS src,('.implode(' OR ',$sql).') AS f0':implode(' UNION ALL ',$sql);
+        $query=$db->prepare($statement,$args);
+        // A query filter can cancel a read before wpdb clears its last result.
+        $db->flush();
+        $rows=$db->get_results($query,ARRAY_A);
+        // Even a completely unreferenced set must return all expected flags.
+        $expected=$any?1:count($sources);
+        if($db->last_error||!is_array($rows)||count($rows)!==$expected)throw new \RuntimeException('read');
+        $result=array_fill(0,$any?1:count($group),false);
+        $seen=[];
+        foreach($rows as $row){
+            $src=$row['src']??-1;
+            if(!isset($sources[$src])||isset($seen[$src])||($any&&(int)$src!==0))throw new \RuntimeException('read');
+            $seen[$src]=true;
+            foreach($result as $j=>$unused){
+                $hit=$row['f'.$j]??null;
+                if(!in_array($hit,[0,1,'0','1'],true))throw new \RuntimeException('read');
+                if($hit)$result[$j]=true;
+            }
+        }
+        return $result;
+    }
+
+    // Never cache results between the scan, quarantine or final deletion.
+    public function cleanupLinks(array $files): array {
+        $blocked=[];
+        foreach(array_chunk($files,24,true) as $group){
+            $keys=array_keys($group);
+            foreach($this->cleanupFlags($group,count($group)===1) as $j=>$hit)
+                if($hit)$blocked[$keys[$j]]=true;
         }
         return $blocked;
+    }
+
+    public function hasCleanupLink(array $files): bool {
+        foreach(array_chunk($files,24,true) as $group)
+            if($this->cleanupFlags($group,true)[0])return true;
+        return false;
     }
 
     public function scanPosts(int $cursor,int $end,int $limit): array {

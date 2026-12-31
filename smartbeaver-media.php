@@ -3,7 +3,7 @@
  * Plugin Name: SmartBeaver Media
  * Plugin URI: https://github.com/herrMartin/smartbeaver-media
  * Description: Upload photos directly as WebP, manage image sizes, review storage and repair previews.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Requires at least: 7.1
  * Requires PHP: 8.0
  * License: GPL-2.0-or-later
@@ -13,7 +13,7 @@
 namespace SmartBeaverMedia;
 defined('ABSPATH')||exit;
 
-const VERSION='1.0.4';
+const VERSION='1.0.5';
 
 require_once __DIR__.'/inc/updates.php';
 require_once __DIR__.'/inc/settings.php';
